@@ -88,6 +88,50 @@ def get_recent_events(limit=5):
     return results
 
 
+def get_events_after(last_record_id, limit=100):
+    """Read Sysmon process events after a given record ID."""
+    if type(last_record_id) is not int or last_record_id < 0:
+        raise ValueError("Invalid last_record_id")
+
+    if not 1 <= limit <= 500:
+        raise ValueError("Limit must be between 1 and 500")
+
+    flags = (
+        win32evtlog.EvtQueryChannelPath
+        | win32evtlog.EvtQueryForwardDirection
+    )
+
+    xpath = (
+        "*[System[(EventID=1) and "
+        f"(EventRecordID > {last_record_id})]]"
+    )
+
+    query = win32evtlog.EvtQuery(LOG_NAME, flags, xpath)
+    results = []
+
+    try:
+        while len(results) < limit:
+            batch = win32evtlog.EvtNext(
+                query, min(20, limit - len(results)), 0
+            )
+
+            if not batch:
+                break
+
+            for event in batch:
+                try:
+                    xml_text = win32evtlog.EvtRender(
+                        event, win32evtlog.EvtRenderEventXml
+                    )
+                    results.append(parse_event(xml_text))
+                finally:
+                    event.Close()
+    finally:
+        query.Close()
+
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Read recent Sysmon process events"

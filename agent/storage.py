@@ -112,3 +112,19 @@ def save_events(events, db_path=DB_PATH):
         "events_saved": saved_events,
         "alerts_saved": saved_alerts,
     }
+
+
+def get_last_record_id(db_path=DB_PATH):
+    """Return the newest stored Sysmon event record ID."""
+    db_path = Path(db_path)
+
+    if not db_path.exists():
+        return 0
+
+    with closing(sqlite3.connect(db_path)) as conn:
+        row = conn.execute(
+            "SELECT MAX(record_id) FROM events WHERE channel = ?",
+            (LOG_NAME,),
+        ).fetchone()
+
+    return int(row[0]) if row[0] is not None else 0
