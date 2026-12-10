@@ -1,5 +1,6 @@
 """Test the separation between alert evidence and laboratory responses."""
 
+from contextlib import closing
 import sqlite3
 import tempfile
 import unittest
@@ -34,7 +35,7 @@ class TestAlertLabBridge(unittest.TestCase):
             "command_line": "demo.exe",
             "sha256": "SYNTHETIC",
         }
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.executescript("""
                 CREATE TABLE events (
                     channel TEXT NOT NULL, record_id INTEGER NOT NULL,
