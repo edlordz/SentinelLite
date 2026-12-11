@@ -1,11 +1,13 @@
-"""SentinelLite Phase 8A: local, read-only FastAPI investigation dashboard.
+"""SentinelLite Phase 8B: local, read-only security dashboard.
 
-This application never calls response modules, does not write to the SQLite
-store, and never operates on endpoint processes or files. Bind to 127.0.0.1.
+Read-only views with filterable, searchable, paginated alert records.
+No response modules, no writes to SQLite, no endpoint operations.
+Start Uvicorn with --host 127.0.0.1; do not expose to the network.
 """
 
 from contextlib import closing
 from pathlib import Path
+import re
 import sqlite3
 
 from fastapi import FastAPI, HTTPException, Request
@@ -16,6 +18,8 @@ from fastapi.templating import Jinja2Templates
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_DB = BASE_DIR.parent / "data" / "sentinellite.db"
 STATUSES = ("new", "investigating", "benign", "escalated")
+SEVERITIES = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
+PAGE_SIZE = 20
 
 
 def _connect(db_path: Path) -> sqlite3.Connection:
@@ -23,7 +27,6 @@ def _connect(db_path: Path) -> sqlite3.Connection:
     path = Path(db_path)
     if not path.is_file():
         raise FileNotFoundError("SentinelLite database not found")
-    # pathlib generates correct file:// URIs, including Windows drive letters.
     connection = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=3)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA query_only = ON")
@@ -32,12 +35,19 @@ def _connect(db_path: Path) -> sqlite3.Connection:
 
 def _tables(db: sqlite3.Connection) -> set[str]:
     return {
-        row[0]
-        for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
     }
 
 
-def _read_overview(db_path: Path, status: str) -> dict:
+def _literal_like(text: str) -> str:
+    """Treat %, _ and ! as literal text in SQLite LIKE patterns."""
+    return "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+
+
+def _read_overview(
+    db_path: Path, status: str, severity: str = "all",
+    rule: str = "all", q: str = "", page: int = 1,
+) -> dict:
     with closing(_connect(db_path)) as db:
         tables = _tables(db)
         if not {"alerts", "events"}.issubset(tables):
@@ -48,9 +58,14 @@ def _read_overview(db_path: Path, status: str) -> dict:
             " LEFT JOIN alert_reviews r ON r.alert_id = a.id " if has_reviews else ""
         )
         review_status = "COALESCE(r.status, 'new')" if has_reviews else "'new'"
-
+        joined = (
+            " FROM alerts a "
+            " JOIN events e ON e.channel = a.channel AND e.record_id = a.record_id "
+            + review_join
+        )
         total_alerts = db.execute("SELECT COUNT(*) FROM alerts").fetchone()[0]
         total_events = db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
         review_counts = {name: 0 for name in STATUSES}
         for row in db.execute(
             f"SELECT {review_status} AS status, COUNT(*) AS total "
@@ -59,20 +74,42 @@ def _read_overview(db_path: Path, status: str) -> dict:
             if row["status"] in review_counts:
                 review_counts[row["status"]] = row["total"]
 
-        stmt = f"""
-            SELECT a.id, a.rule_id, a.severity, a.title,
-                   e.timestamp_utc, e.image,
-                   {review_status} AS review_status
-            FROM alerts a
-            JOIN events e ON e.channel = a.channel AND e.record_id = a.record_id
-            {review_join}
-        """
+        rule_options = [
+            row[0] for row in db.execute(
+                "SELECT DISTINCT rule_id FROM alerts ORDER BY rule_id"
+            )
+        ]
+
+        filters = []
         args = []
         if status != "all":
-            stmt += f" WHERE {review_status} = ? "
+            filters.append(f"{review_status} = ?")
             args.append(status)
-        stmt += " ORDER BY a.id DESC LIMIT 50 "
-        alerts = [dict(row) for row in db.execute(stmt, args)]
+        if severity != "all":
+            filters.append("a.severity = ?")
+            args.append(severity)
+        if rule != "all":
+            filters.append("a.rule_id = ?")
+            args.append(rule)
+        if q:
+            pattern = _literal_like(q)
+            filters.append("(a.title LIKE ? ESCAPE '!' OR e.image LIKE ? ESCAPE '!' "
+                           "OR a.rule_id LIKE ? ESCAPE '!')")
+            args.extend([pattern, pattern, pattern])
+        where = (" WHERE " + " AND ".join(filters)) if filters else ""
+
+        matched_total = db.execute(
+            "SELECT COUNT(*) " + joined + where, args
+        ).fetchone()[0]
+        page_total = max(1, (matched_total + PAGE_SIZE - 1) // PAGE_SIZE)
+        offset = (page - 1) * PAGE_SIZE
+        rows = db.execute(
+            f"""SELECT a.id, a.rule_id, a.severity, a.title,
+                       e.timestamp_utc, e.image, {review_status} AS review_status
+                {joined} {where} ORDER BY a.id DESC LIMIT ? OFFSET ?""",
+            [*args, PAGE_SIZE, offset],
+        )
+        alerts = [dict(row) for row in rows]
 
         demos = []
         if "lab_response_demos" in tables:
@@ -82,11 +119,14 @@ def _read_overview(db_path: Path, status: str) -> dict:
             )]
 
         return {
-            "alerts": alerts,
-            "demos": demos,
-            "total_alerts": total_alerts,
-            "total_events": total_events,
-            "review_counts": review_counts,
+            "alerts": alerts, "demos": demos,
+            "total_alerts": total_alerts, "total_events": total_events,
+            "review_counts": review_counts, "rule_options": rule_options,
+            "matched_total": matched_total,
+            "page": page, "page_total": page_total,
+            "row_start": offset + 1 if alerts else 0,
+            "row_end": offset + len(alerts) if alerts else 0,
+            "has_prev": page > 1, "has_next": page < page_total,
         }
 
 
@@ -125,36 +165,63 @@ def _read_alert(db_path: Path, alert_id: int) -> dict | None:
 
 
 def create_app(db_path: Path | str | None = None) -> FastAPI:
-    """Build an app with an injectable DB path for safe synthetic tests."""
+    """Build an app with an injectable DB path for isolated tests."""
     selected_db = Path(db_path) if db_path is not None else DEFAULT_DB
-    app = FastAPI(title="SentinelLite | Read-only dashboard", version="8A")
+    app = FastAPI(title="SentinelLite | Read-only dashboard", version="8B")
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
     templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
+    @app.middleware("http")
+    async def protect_read_only_views(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Frame-Options"] = "DENY"
+        return response
+
     @app.get("/", response_class=HTMLResponse)
-    def home(request: Request, status: str = "all"):
+    def home(
+        request: Request, status: str = "all", severity: str = "all",
+        rule: str = "all", q: str = "", page: int = 1,
+    ):
         if status not in ("all", *STATUSES):
             raise HTTPException(status_code=400, detail="Unsupported review status")
+        if severity not in ("all", *SEVERITIES):
+            raise HTTPException(status_code=400, detail="Unsupported severity")
+        if rule != "all" and re.fullmatch(r"[A-Za-z0-9_-]{1,32}", rule) is None:
+            raise HTTPException(status_code=400, detail="Invalid rule ID")
+        q = q.strip()
+        if len(q) > 120:
+            raise HTTPException(status_code=400, detail="Search query too long")
+        if page < 1 or page > 100000:
+            raise HTTPException(status_code=400, detail="Invalid page")
+
+        filters = {
+            "status": status, "severity": severity,
+            "rule": rule, "q": q,
+        }
         try:
-            overview = _read_overview(selected_db, status)
+            overview = _read_overview(selected_db, status, severity, rule, q, page)
             return templates.TemplateResponse(
                 request, "index.html", {
-                    "status": status,
-                    "statuses": STATUSES,
-                    "error": None,
-                    **overview,
-                }
+                    **filters, "statuses": STATUSES,
+                    "severities": SEVERITIES, "error": None, **overview,
+                },
             )
         except (sqlite3.Error, OSError) as exc:
             return templates.TemplateResponse(
                 request, "index.html", {
-                    "status": status,
-                    "statuses": STATUSES,
+                    **filters, "statuses": STATUSES,
+                    "severities": SEVERITIES,
                     "error": f"Database unavailable: {type(exc).__name__}. "
                              "Run the SentinelLite collector/monitor first.",
-                    "alerts": [], "demos": [],
+                    "alerts": [], "demos": [], "rule_options": [],
                     "total_alerts": 0, "total_events": 0,
                     "review_counts": {name: 0 for name in STATUSES},
+                    "matched_total": 0, "page": page, "page_total": 1,
+                    "row_start": 0, "row_end": 0,
+                    "has_prev": False, "has_next": False,
                 },
                 status_code=503,
             )

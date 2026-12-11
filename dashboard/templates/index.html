@@ -5,7 +5,7 @@
     <h1>Security overview<span class="heading-period">.</span></h1>
     <p class="subtitle">Historical endpoint telemetry, detection evidence and analyst reviews.</p>
   </div>
-  <a class="refresh-link" href="/?status={{ status }}">↻ &nbsp; Refresh snapshot</a>
+  <a class="refresh-link" href="/?status={{ status|urlencode }}&amp;severity={{ severity|urlencode }}&amp;rule={{ rule|urlencode }}&amp;q={{ q|urlencode }}&amp;page={{ page }}">↻ &nbsp; Refresh snapshot</a>
 </div>
 {% if error %}<div class="warning"><strong>Database unavailable</strong><p>{{ error }}</p><code>data/sentinellite.db</code></div>{% endif %}
 <div class="stats-grid">
@@ -16,15 +16,40 @@
 </div>
 <section class="panel">
   <div class="panel-header">
-    <div><h2>Detection queue</h2><p>Latest 50 matching alerts · Sorted newest first</p></div>
-    <span class="panel-meta">HISTORICAL RECORDS</span>
+    <div><h2>Detection queue</h2><p>Searchable historical alerts · Newest first</p></div>
+    <span class="panel-meta">READ ONLY</span>
   </div>
   <div class="filter-row" aria-label="Filter alerts by review status">
-    <a class="filter {% if status == 'all' %}selected{% endif %}" href="/?status=all">All <span>{{ total_alerts }}</span></a>
-    <a class="filter {% if status == 'new' %}selected{% endif %}" href="/?status=new">New <span>{{ review_counts.new }}</span></a>
-    <a class="filter {% if status == 'investigating' %}selected{% endif %}" href="/?status=investigating">Investigating <span>{{ review_counts.investigating }}</span></a>
-    <a class="filter {% if status == 'benign' %}selected{% endif %}" href="/?status=benign">Benign <span>{{ review_counts.benign }}</span></a>
-    <a class="filter {% if status == 'escalated' %}selected{% endif %}" href="/?status=escalated">Escalated <span>{{ review_counts.escalated }}</span></a>
+    {% for selected_status, label in [('all','All'),('new','New'),('investigating','Investigating'),('benign','Benign'),('escalated','Escalated')] %}
+    <a class="filter {% if status == selected_status %}selected{% endif %}"
+       href="/?status={{ selected_status }}&amp;severity={{ severity|urlencode }}&amp;rule={{ rule|urlencode }}&amp;q={{ q|urlencode }}">{{ label }} <span>{{ total_alerts if selected_status == 'all' else review_counts[selected_status] }}</span></a>
+    {% endfor %}
+  </div>
+  <form class="advanced-filters" action="/" method="get" role="search">
+    <input type="hidden" name="status" value="{{ status }}">
+    <label class="search-field">Search title, process path or rule ID
+      <input type="search" name="q" value="{{ q }}" placeholder="e.g. updater.exe" maxlength="120" autocomplete="off">
+    </label>
+    <label>Severity
+      <select name="severity">
+        <option value="all" {% if severity == 'all' %}selected{% endif %}>All severities</option>
+        {% for choice in severities %}<option value="{{ choice }}" {% if severity == choice %}selected{% endif %}>{{ choice }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Detection rule
+      <select name="rule">
+        <option value="all" {% if rule == 'all' %}selected{% endif %}>All rules</option>
+        {% for choice in rule_options %}<option value="{{ choice }}" {% if rule == choice %}selected{% endif %}>{{ choice }}</option>{% endfor %}
+      </select>
+    </label>
+    <div class="filter-actions">
+      <button class="filter-apply" type="submit">Apply filters</button>
+      <a class="filter-clear" href="/">Clear</a>
+    </div>
+  </form>
+  <div class="results-bar">
+    <span>Showing <strong>{{ row_start }}–{{ row_end }}</strong> of <strong>{{ matched_total }}</strong> matching alerts</span>
+    <span>Page {{ page }} of {{ page_total }}</span>
   </div>
   <div class="table-scroll">
     <table><thead><tr><th>ID / RULE</th><th>DETECTION</th><th>PROCESS PATH</th><th>SEVERITY</th><th>REVIEW</th><th></th></tr></thead>
@@ -39,11 +64,22 @@
         <td><a class="inspect-link" href="/alerts/{{ alert.id }}" aria-label="Inspect alert {{ alert.id }}">Inspect →</a></td>
       </tr>
       {% else %}
-      <tr><td colspan="6" class="empty-state">No matching alerts found in the local database.</td></tr>
+      <tr><td colspan="6" class="empty-state">No alerts match these filters.</td></tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
+  {% if page_total > 1 %}
+  <nav class="pagination" aria-label="Alert pages">
+    {% if has_prev %}
+      <a href="/?status={{ status|urlencode }}&amp;severity={{ severity|urlencode }}&amp;rule={{ rule|urlencode }}&amp;q={{ q|urlencode }}&amp;page={{ page-1 }}">← Previous</a>
+    {% else %}<span class="pagination-disabled">← Previous</span>{% endif %}
+    <span>Page {{ page }} / {{ page_total }}</span>
+    {% if has_next %}
+      <a href="/?status={{ status|urlencode }}&amp;severity={{ severity|urlencode }}&amp;rule={{ rule|urlencode }}&amp;q={{ q|urlencode }}&amp;page={{ page+1 }}">Next →</a>
+    {% else %}<span class="pagination-disabled">Next →</span>{% endif %}
+  </nav>
+  {% endif %}
 </section>
 <section class="panel lab-panel">
   <div class="panel-header"><div><h2>Laboratory response history</h2><p>Recorded demonstrations only; not current quarantine state</p></div><span class="panel-meta">AUDIT TRAIL</span></div>
