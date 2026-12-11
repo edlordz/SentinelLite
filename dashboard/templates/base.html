@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{% block title %}SentinelLite — Security Overview{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="SentinelLite home">
+        <div class="brand-icon">S<span>.</span></div>
+        <div><strong>SentinelLite</strong><small>ENDPOINT SECURITY</small></div>
+      </a>
+      <div class="side-heading">WORKSPACE</div>
+      <a class="nav-link active" href="/"><span class="nav-icon">▦</span> Security overview</a>
+      <div class="sidebar-bottom">
+        <div class="mode-pill"><span class="pulse-dot"></span> READ-ONLY MODE</div>
+        <p>Investigation interface only. Response actions are disabled.</p>
+        <small>Phase 8A · Local deployment</small>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <span class="breadcrumb">SENTINELLITE <span>/</span> {% block breadcrumb %}OVERVIEW{% endblock %}</span>
+        <div class="topbar-right"><span class="local-dot"></span> LOCAL SQLITE <span class="divider-vert"></span> PHASE 8A</div>
+      </header>
+      <div class="content">{% block content %}{% endblock %}</div>
+      <footer>SentinelLite · Local-only investigation dashboard · Data is a snapshot of stored Sysmon events, not a live process inventory.</footer>
+    </main>
+  </div>
+</body>
+</html>

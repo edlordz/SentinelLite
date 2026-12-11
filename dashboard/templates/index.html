@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow"><span class="eyebrow-line"></span> SECURITY OPERATIONS</div>
+    <h1>Security overview<span class="heading-period">.</span></h1>
+    <p class="subtitle">Historical endpoint telemetry, detection evidence and analyst reviews.</p>
+  </div>
+  <a class="refresh-link" href="/?status={{ status }}">↻ &nbsp; Refresh snapshot</a>
+</div>
+{% if error %}<div class="warning"><strong>Database unavailable</strong><p>{{ error }}</p><code>data/sentinellite.db</code></div>{% endif %}
+<div class="stats-grid">
+  <div class="stat-card"><div class="stat-label">TOTAL ALERTS <span>01</span></div><div class="stat-num">{{ total_alerts }}</div><div class="stat-foot">Recorded detections</div></div>
+  <div class="stat-card"><div class="stat-label">EVENTS CAPTURED <span>02</span></div><div class="stat-num">{{ total_events }}</div><div class="stat-foot">Stored Sysmon records</div></div>
+  <div class="stat-card"><div class="stat-label">NEEDS REVIEW <span>03</span></div><div class="stat-num attention">{{ review_counts.new }}</div><div class="stat-foot">Unreviewed alerts</div></div>
+  <div class="stat-card"><div class="stat-label">INVESTIGATING <span>04</span></div><div class="stat-num blue">{{ review_counts.investigating }}</div><div class="stat-foot">Open investigations</div></div>
+</div>
+<section class="panel">
+  <div class="panel-header">
+    <div><h2>Detection queue</h2><p>Latest 50 matching alerts · Sorted newest first</p></div>
+    <span class="panel-meta">HISTORICAL RECORDS</span>
+  </div>
+  <div class="filter-row" aria-label="Filter alerts by review status">
+    <a class="filter {% if status == 'all' %}selected{% endif %}" href="/?status=all">All <span>{{ total_alerts }}</span></a>
+    <a class="filter {% if status == 'new' %}selected{% endif %}" href="/?status=new">New <span>{{ review_counts.new }}</span></a>
+    <a class="filter {% if status == 'investigating' %}selected{% endif %}" href="/?status=investigating">Investigating <span>{{ review_counts.investigating }}</span></a>
+    <a class="filter {% if status == 'benign' %}selected{% endif %}" href="/?status=benign">Benign <span>{{ review_counts.benign }}</span></a>
+    <a class="filter {% if status == 'escalated' %}selected{% endif %}" href="/?status=escalated">Escalated <span>{{ review_counts.escalated }}</span></a>
+  </div>
+  <div class="table-scroll">
+    <table><thead><tr><th>ID / RULE</th><th>DETECTION</th><th>PROCESS PATH</th><th>SEVERITY</th><th>REVIEW</th><th></th></tr></thead>
+      <tbody>
+      {% for alert in alerts %}
+      <tr>
+        <td><span class="alert-id">#{{ alert.id }}</span><span class="rule-id">{{ alert.rule_id }}</span></td>
+        <td><span class="cell-title">{{ alert.title }}</span><span class="cell-sub">{{ alert.timestamp_utc }} UTC</span></td>
+        <td class="path-cell" title="{{ alert.image }}">{{ alert.image or '—' }}</td>
+        <td><span class="severity sev-{{ alert.severity | lower }}">{{ alert.severity }}</span></td>
+        <td><span class="status status-{{ alert.review_status }}"><span class="status-dot"></span>{{ alert.review_status }}</span></td>
+        <td><a class="inspect-link" href="/alerts/{{ alert.id }}" aria-label="Inspect alert {{ alert.id }}">Inspect →</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="empty-state">No matching alerts found in the local database.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="panel lab-panel">
+  <div class="panel-header"><div><h2>Laboratory response history</h2><p>Recorded demonstrations only; not current quarantine state</p></div><span class="panel-meta">AUDIT TRAIL</span></div>
+  {% if demos %}
+  <div class="demo-list">{% for demo in demos %}
+    <div class="demo-row"><span class="demo-mark">✓</span><div class="demo-main"><strong>{{ demo.lab_filename }}</strong><small>Linked to alert #{{ demo.alert_id }} · {{ demo.created_at }} UTC</small></div><span class="demo-result">{{ demo.result }}</span></div>
+  {% endfor %}</div>
+  {% else %}<div class="empty-note">No laboratory response demonstrations recorded yet.</div>{% endif %}
+</section>
+{% endblock %}

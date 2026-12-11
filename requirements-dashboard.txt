@@ -1,0 +1,5 @@
+# Phase 8A web UI and its HTTP test client. Existing agent packages remain unchanged.
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+jinja2>=3.1,<4
+httpx>=0.27,<1

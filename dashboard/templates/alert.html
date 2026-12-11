@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Alert #{{ alert.id }} — SentinelLite{% endblock %}
+{% block breadcrumb %}ALERT #{{ alert.id }}{% endblock %}
+{% block content %}
+<a class="back-link" href="/">← Back to overview</a>
+<div class="page-head detail-head"><div>
+  <div class="eyebrow"><span class="eyebrow-line"></span> DETECTION INVESTIGATION</div>
+  <h1>Alert <span class="heading-period">#{{ alert.id }}</span></h1>
+  <p class="subtitle">Historical event evidence · No response actions available in this interface.</p>
+  </div><div class="detail-badges"><span class="severity sev-{{ alert.severity | lower }}">{{ alert.severity }}</span><span class="status status-{{ alert.review_status }}"><span class="status-dot"></span>{{ alert.review_status }}</span></div>
+</div>
+<section class="panel detail-panel"><div class="panel-header"><div><h2>{{ alert.title }}</h2><p>Detection rule {{ alert.rule_id }} · {{ alert.timestamp_utc }} UTC</p></div><span class="panel-meta">READ ONLY</span></div>
+  <div class="detail-grid">
+    <div class="detail-field wide"><span>EXECUTABLE PATH</span><code>{{ alert.image or '—' }}</code></div>
+    <div class="detail-field"><span>PROCESS ID (HISTORICAL)</span><code>{{ alert.process_id or '—' }}</code></div>
+    <div class="detail-field"><span>RULE ID</span><code>{{ alert.rule_id }}</code></div>
+    <div class="detail-field wide"><span>PARENT EXECUTABLE</span><code>{{ alert.parent_image or '—' }}</code></div>
+    <div class="detail-field wide"><span>PROCESS GUID</span><code>{{ alert.process_guid or '—' }}</code></div>
+    <div class="detail-field wide"><span>COMMAND LINE</span><code>{{ alert.command_line or '—' }}</code></div>
+    <div class="detail-field wide"><span>RECORDED SHA-256</span><code>{{ alert.sha256 or 'Not recorded' }}</code></div>
+    <div class="detail-field wide"><span>DETECTION EVIDENCE</span><div class="evidence">{{ alert.evidence }}</div></div>
+    <div class="detail-field wide"><span>LATEST REVIEW NOTE</span><div class="evidence">{{ alert.review_note or 'No analyst review recorded.' }}</div></div>
+  </div>
+</section>
+<section class="panel"><div class="panel-header"><div><h2>Analyst review history</h2><p>Status transitions and supporting notes</p></div><span class="panel-meta">AUDIT RECORD</span></div>
+  {% if history %}<div class="review-list">{% for item in history %}
+  <div class="review-item"><div class="review-indicator"></div><div><div class="review-title">{{ item.previous_status }} <span>→</span> {{ item.new_status }}</div><div class="review-note">{{ item.note }}</div><div class="review-date">{{ item.reviewed_at }} UTC</div></div></div>
+  {% endfor %}</div>
+  {% else %}<div class="empty-note">No reviews recorded. Use the existing PowerShell triage CLI to record a review.</div>{% endif %}
+</section>
+{% endblock %}
