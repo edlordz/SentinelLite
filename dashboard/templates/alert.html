@@ -6,10 +6,10 @@
 <div class="page-head detail-head"><div>
   <div class="eyebrow"><span class="eyebrow-line"></span> DETECTION INVESTIGATION</div>
   <h1>Alert <span class="heading-period">#{{ alert.id }}</span></h1>
-  <p class="subtitle">Historical event evidence · No response actions available in this interface.</p>
+  <p class="subtitle">Historical event evidence · Analyst reviews are enabled. Endpoint response remains disabled.</p>
   </div><div class="detail-badges"><span class="severity sev-{{ alert.severity | lower }}">{{ alert.severity }}</span><span class="status status-{{ alert.review_status }}"><span class="status-dot"></span>{{ alert.review_status }}</span></div>
 </div>
-<section class="panel detail-panel"><div class="panel-header"><div><h2>{{ alert.title }}</h2><p>Detection rule {{ alert.rule_id }} · {{ alert.timestamp_utc }} UTC</p></div><span class="panel-meta">READ ONLY</span></div>
+<section class="panel detail-panel"><div class="panel-header"><div><h2>{{ alert.title }}</h2><p>Detection rule {{ alert.rule_id }} · {{ alert.timestamp_utc }} UTC</p></div><span class="panel-meta">IMMUTABLE EVIDENCE</span></div>
   <div class="detail-grid">
     <div class="detail-field wide"><span>EXECUTABLE PATH</span><code>{{ alert.image or '—' }}</code></div>
     <div class="detail-field"><span>PROCESS ID (HISTORICAL)</span><code>{{ alert.process_id or '—' }}</code></div>
@@ -26,6 +26,31 @@
   {% if history %}<div class="review-list">{% for item in history %}
   <div class="review-item"><div class="review-indicator"></div><div><div class="review-title">{{ item.previous_status }} <span>→</span> {{ item.new_status }}</div><div class="review-note">{{ item.note }}</div><div class="review-date">{{ item.reviewed_at }} UTC</div></div></div>
   {% endfor %}</div>
-  {% else %}<div class="empty-note">No reviews recorded. Use the existing PowerShell triage CLI to record a review.</div>{% endif %}
+  {% else %}<div class="empty-note">No reviews recorded yet. Use the analyst review form below.</div>{% endif %}
+</section>
+<section class="panel review-panel">
+  <div class="panel-header">
+    <div><h2>Record analyst review</h2><p>Updates only the review status and audit history. No executable or process is modified.</p></div>
+    <span class="panel-meta">MANUAL APPROVAL</span>
+  </div>
+  {% if saved %}<div class="review-notice success" role="status">Review saved and added to the audit history.</div>{% endif %}
+  {% if form_error %}<div class="review-notice error" role="alert">{{ form_error }}</div>{% endif %}
+  <form action="/alerts/{{ alert.id }}/review" method="post" class="review-form" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="review-status">Assessment status</label>
+    <select id="review-status" name="status" required>
+      {% for choice in statuses %}
+      <option value="{{ choice }}" {% if choice == form_status %}selected{% endif %}>{{ choice | capitalize }}</option>
+      {% endfor %}
+    </select>
+    <label for="review-note">Investigation note <span>(1–500 characters)</span></label>
+    <textarea id="review-note" name="note" rows="4" minlength="1" maxlength="500" required placeholder="Describe the evidence and why you chose this status.">{{ form_note }}</textarea>
+    <label for="review-confirm">Authorization: type <strong>REVIEW {{ alert.id }}</strong></label>
+    <input id="review-confirm" name="confirmation" type="text" required placeholder="REVIEW {{ alert.id }}" spellcheck="false">
+    <div class="review-footer">
+      <p>Reviews are logged. This action cannot launch, stop, quarantine or restore files.</p>
+      <button type="submit">Save analyst review</button>
+    </div>
+  </form>
 </section>
 {% endblock %}
