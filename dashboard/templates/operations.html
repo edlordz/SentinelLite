@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Operations — SentinelLite{% endblock %}
+{% block breadcrumb %}OPERATIONS{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow"><span class="eyebrow-line"></span> TELEMETRY OPERATIONS</div>
+    <h1>Operational visibility<span class="heading-period">.</span></h1>
+    <p class="subtitle">UTC timestamps and database activity. These are historical records, not live process monitoring.</p>
+  </div>
+  <a class="refresh-link" href="/operations">↻ &nbsp; Refresh snapshot</a>
+</div>
+{% if error %}
+<div class="warning" role="alert"><strong>Database unavailable</strong><p>{{ error }}</p></div>
+{% else %}
+<section class="ops-status panel" aria-label="Telemetry freshness">
+  <div class="panel-header"><div><h2>Collection visibility</h2><p>Snapshot captured at {{ snapshot.captured_at }} UTC</p></div>
+    <span class="ops-pill ops-{{ snapshot.freshness }}">{{ snapshot.freshness | replace('_', ' ') }}</span>
+  </div>
+  <div class="ops-status-grid">
+    <div><span class="ops-label">MOST RECENT EVENT</span><strong>{{ snapshot.last_event_utc or 'No events recorded' }}</strong></div>
+    <div><span class="ops-label">MOST RECENT ALERT</span><strong>{{ snapshot.last_alert_utc or 'No alerts recorded' }}</strong></div>
+    <div><span class="ops-label">MONITOR PROCESS STATUS</span><strong>Unverified</strong></div>
+  </div>
+  <div class="ops-explanation">
+    {% if snapshot.freshness == 'recent' %}
+      Recent telemetry was stored in the last 10 minutes. The monitor could still have stopped since then.
+    {% elif snapshot.freshness == 'aging' %}
+      The latest event is 10–60 minutes old. A quiet endpoint and a stopped collector cannot be distinguished here.
+    {% elif snapshot.freshness == 'historical' %}
+      No events have been recorded in over an hour. Start the Sysmon monitor if you want fresh telemetry.
+    {% elif snapshot.freshness == 'clock_skew' %}
+      The newest stored timestamp is more than five minutes in the future. Verify system time and UTC handling.
+    {% elif snapshot.freshness == 'unknown' %}
+      The latest recorded timestamp cannot be interpreted as UTC.
+    {% else %}
+      No stored telemetry is available. Run the monitor to begin collecting data.
+    {% endif %}
+    <strong>Database activity is not a monitor-process heartbeat.</strong>
+  </div>
+</section>
+<div class="stats-grid">
+  <div class="stat-card"><div class="stat-label">EVENTS / 24H</div><div class="stat-num">{{ snapshot.events_24h }}</div><div class="stat-foot">Stored Sysmon events</div></div>
+  <div class="stat-card"><div class="stat-label">ALERTS / 24H</div><div class="stat-num attention">{{ snapshot.alerts_24h }}</div><div class="stat-foot">Detections recorded</div></div>
+  <div class="stat-card"><div class="stat-label">EVENTS / 7 DAYS</div><div class="stat-num">{{ snapshot.events_7d }}</div><div class="stat-foot">Rolling seven-day window</div></div>
+  <div class="stat-card"><div class="stat-label">ALERTS / 7 DAYS</div><div class="stat-num blue">{{ snapshot.alerts_7d }}</div><div class="stat-foot">Rolling seven-day window</div></div>
+</div>
+<section class="panel">
+  <div class="panel-header"><div><h2>Seven-day activity</h2><p>Daily UTC totals · oldest first</p></div><span class="panel-meta">SNAPSHOT</span></div>
+  <div class="ops-days">
+    {% for day in snapshot.daily %}
+    <div class="ops-day"><span class="ops-date">{{ day.day }}</span>
+      <div class="ops-track"><progress value="{{ day.events }}" max="{{ snapshot.peak_events }}" aria-label="{{ day.day }}: {{ day.events }} events"></progress></div>
+      <span class="ops-day-count">{{ day.events }} events</span><span class="ops-alert-count">{{ day.alerts }} alerts</span>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+<section class="panel">
+  <div class="panel-header"><div><h2>Detection rules</h2><p>All-time alert counts by rule, not a current threat assessment</p></div><span class="panel-meta">RECORDED</span></div>
+  <div class="ops-rules">
+    {% for item in snapshot.top_rules %}
+    <div class="ops-rule"><span>{{ item.rule_id }}</span><strong>{{ item.total }}</strong></div>
+    {% else %}<div class="empty-note">No detection alerts recorded.</div>{% endfor %}
+  </div>
+</section>
+<div class="ops-disclaimer">To collect fresh events, run <code>python -m agent.monitor --interval 5 --limit 100</code> in a separate terminal with the permissions required to read Sysmon. Refresh this page to see new records. This dashboard cannot start or stop the monitor.</div>
+{% endif %}
+{% endblock %}

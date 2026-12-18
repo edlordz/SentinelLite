@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from agent.triage import TriageError, review_alert
+from dashboard.operations import read_operations
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_DB = BASE_DIR.parent / "data" / "sentinellite.db"
@@ -175,7 +176,7 @@ def _read_alert(db_path: Path, alert_id: int) -> dict | None:
 def create_app(db_path: Path | str | None = None) -> FastAPI:
     """Build an app with an injectable DB path for isolated tests."""
     selected_db = Path(db_path) if db_path is not None else DEFAULT_DB
-    app = FastAPI(title="SentinelLite | Investigation dashboard", version="8C")
+    app = FastAPI(title="SentinelLite | Investigation dashboard", version="8D")
     app.state.csrf_secret = secrets.token_bytes(32)
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
     templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
@@ -237,6 +238,20 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
                     "row_start": 0, "row_end": 0,
                     "has_prev": False, "has_next": False,
                 },
+                status_code=503,
+            )
+
+    @app.get("/operations", response_class=HTMLResponse)
+    def operations(request: Request):
+        try:
+            snapshot = read_operations(selected_db)
+            return templates.TemplateResponse(
+                request, "operations.html", {"snapshot": snapshot, "error": None},
+            )
+        except (sqlite3.Error, OSError, ValueError):
+            return templates.TemplateResponse(
+                request, "operations.html",
+                {"snapshot": None, "error": "Telemetry database unavailable or incomplete."},
                 status_code=503,
             )
 

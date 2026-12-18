@@ -34,3 +34,18 @@
 .review-notice.success{border:1px solid #396e5b;background:#1b352d;color:#b7ecd8}
 .review-notice.error{border:1px solid #8d553e;background:#3f2d26;color:#ffccbc}
 @media(max-width:680px){.review-form{padding:0 16px 20px}.review-notice{margin:0 16px 18px}}
+
+/* Phase 8D: operational telemetry */
+.ops-status{margin-bottom:25px}.ops-pill{font-size:11px;text-transform:uppercase;letter-spacing:1px;font-weight:800;border-radius:6px;padding:7px 11px;border:1px solid #405365;background:#233241;color:#c2ceda}
+.ops-recent{background:#1c4038;border-color:#3e8a76;color:#b8f4d9}.ops-aging{background:#443a24;border-color:#736038;color:#f2da9a}.ops-historical,.ops-clock_skew{background:#47302c;border-color:#74534d;color:#f3bcb5}
+.ops-status-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:0 25px 18px}.ops-status-grid>div{min-width:0;border:1px solid #2a3946;background:#16212c;border-radius:8px;padding:15px}
+.ops-label{display:block;font-size:10px;color:#8296a8;letter-spacing:1px;font-weight:800;margin-bottom:10px}.ops-status-grid strong{font-size:13px;color:#e2edf6;overflow-wrap:anywhere;font-weight:650}
+.ops-explanation{border-top:1px solid #2a3844;color:#9cafbf;font-size:12px;line-height:1.7;padding:15px 25px 20px}.ops-explanation strong{display:block;color:#d1e4ee;margin-top:4px}
+.ops-days{padding:0 25px 24px}.ops-day{display:grid;grid-template-columns:115px minmax(80px,1fr) 95px 85px;align-items:center;gap:13px;padding:11px 0;border-top:1px solid #24313e}
+.ops-date,.ops-day-count,.ops-alert-count{font-size:12px;color:#b8cad7}.ops-date{font-family:ui-monospace,Consolas,monospace}.ops-day-count,.ops-alert-count{text-align:right}
+.ops-track progress{appearance:none;-webkit-appearance:none;width:100%;height:11px;border:0;border-radius:7px;overflow:hidden;background:#23313d;display:block}
+.ops-track progress::-webkit-progress-bar{background:#23313d}.ops-track progress::-webkit-progress-value{background:#68c9ad;border-radius:7px}.ops-track progress::-moz-progress-bar{background:#68c9ad;border-radius:7px}
+.ops-rules{padding:0 25px 24px}.ops-rule{display:flex;justify-content:space-between;gap:16px;border-top:1px solid #24313e;padding:12px 0;font-size:13px}.ops-rule span{font-family:ui-monospace,Consolas,monospace;color:#bdd4dd}.ops-rule strong{color:#9fe4cf}
+.ops-disclaimer{margin:0 0 18px;color:#849aaa;font-size:12px;line-height:1.7}.ops-disclaimer code{font-family:ui-monospace,Consolas,monospace;color:#c1dccf;overflow-wrap:anywhere}
+@media(max-width:950px){.ops-status-grid{grid-template-columns:1fr}.ops-day{grid-template-columns:95px minmax(70px,1fr) 85px 75px;gap:8px}}
+@media(max-width:680px){.ops-status-grid{padding:0 16px 18px}.ops-explanation{padding:13px 16px 18px}.ops-days{padding:0 16px 15px}.ops-day{grid-template-columns:95px 1fr;gap:6px}.ops-day-count,.ops-alert-count{text-align:left}.ops-rules{padding:0 16px 20px}}

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>{% block title %}SentinelLite — Security Overview{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}?v=8c">
+  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}?v=8d">
 </head>
 <body>
   <div class="shell">
@@ -15,17 +15,18 @@
         <div><strong>SentinelLite</strong><small>ENDPOINT SECURITY</small></div>
       </a>
       <div class="side-heading">WORKSPACE</div>
-      <a class="nav-link active" href="/"><span class="nav-icon">▦</span> Security overview</a>
+      <a class="nav-link {% if request.url.path != '/operations' %}active{% endif %}" href="/"><span class="nav-icon">▦</span> Security overview</a>
+      <a class="nav-link {% if request.url.path == '/operations' %}active{% endif %}" href="/operations"><span class="nav-icon">◷</span> Operations</a>
       <div class="sidebar-bottom">
         <div class="mode-pill"><span class="pulse-dot"></span> REVIEW MODE</div>
         <p>Analyst assessments enabled. Endpoint response actions remain disabled.</p>
-        <small>Phase 8C · Local deployment</small>
+        <small>Phase 8D · Local deployment</small>
       </div>
     </aside>
     <main class="main">
       <header class="topbar">
         <span class="breadcrumb">SENTINELLITE <span>/</span> {% block breadcrumb %}OVERVIEW{% endblock %}</span>
-        <div class="topbar-right"><span class="local-dot"></span> LOCAL SQLITE <span class="divider-vert"></span> PHASE 8C</div>
+        <div class="topbar-right"><span class="local-dot"></span> LOCAL SQLITE <span class="divider-vert"></span> PHASE 8D</div>
       </header>
       <div class="content">{% block content %}{% endblock %}</div>
       <footer>SentinelLite · Local-only analyst investigation dashboard · Data is a snapshot of stored Sysmon events, not a live process inventory.</footer>
