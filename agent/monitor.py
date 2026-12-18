@@ -1,5 +1,4 @@
-
-"""SentinelLite - Continuous read-only endpoint monitor."""
+"""SentinelLite - Continuous read-only endpoint monitor with health heartbeats."""
 
 import argparse
 import sqlite3
@@ -16,6 +15,13 @@ from agent.storage import (
     get_last_record_id,
     save_events,
     DB_PATH,
+)
+from agent.heartbeat import (
+    begin_session,
+    record_success,
+    finish_session,
+    MonitorAlreadyRunning,
+    MonitorSessionLost,
 )
 
 
@@ -55,7 +61,6 @@ def main():
 
     if not 1 <= args.limit <= 500:
         parser.error("--limit must be between 1 and 500")
-
     if not 1 <= args.interval <= 300:
         parser.error("--interval must be between 1 and 300")
 
@@ -63,9 +68,13 @@ def main():
     print("Read-only monitoring enabled")
     print("Press Ctrl+C to stop.\n")
 
+    session_id = None
     try:
+        session_id = begin_session(DB_PATH, args.interval)
         while True:
             count, result = scan_once(limit=args.limit)
+            # Heartbeat means the poll completed, even if no events were found.
+            record_success(session_id, DB_PATH, count=count, result=result)
 
             if count or args.once:
                 print(
@@ -94,8 +103,19 @@ def main():
         RuntimeError,
     ) as exc:
         print(f"Monitor error: {exc}", file=sys.stderr)
+        if session_id is not None:
+            try:
+                finish_session(session_id, DB_PATH, error=str(exc))
+            except (sqlite3.Error, OSError, MonitorSessionLost) as health_exc:
+                print(f"Cannot record monitor failure: {health_exc}", file=sys.stderr)
         return 1
 
+    if session_id is not None:
+        try:
+            finish_session(session_id, DB_PATH)
+        except (sqlite3.Error, OSError, MonitorSessionLost) as exc:
+            print(f"Cannot record monitor shutdown: {exc}", file=sys.stderr)
+            return 1
     return 0
 
 

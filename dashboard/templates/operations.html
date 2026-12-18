@@ -6,7 +6,7 @@
   <div>
     <div class="eyebrow"><span class="eyebrow-line"></span> TELEMETRY OPERATIONS</div>
     <h1>Operational visibility<span class="heading-period">.</span></h1>
-    <p class="subtitle">UTC timestamps and database activity. These are historical records, not live process monitoring.</p>
+    <p class="subtitle">UTC telemetry snapshots and process-verified monitoring health. Refresh manually to see updates.</p>
   </div>
   <a class="refresh-link" href="/operations">↻ &nbsp; Refresh snapshot</a>
 </div>
@@ -20,7 +20,22 @@
   <div class="ops-status-grid">
     <div><span class="ops-label">MOST RECENT EVENT</span><strong>{{ snapshot.last_event_utc or 'No events recorded' }}</strong></div>
     <div><span class="ops-label">MOST RECENT ALERT</span><strong>{{ snapshot.last_alert_utc or 'No alerts recorded' }}</strong></div>
-    <div><span class="ops-label">MONITOR PROCESS STATUS</span><strong>Unverified</strong></div>
+    <div><span class="ops-label">MONITOR PROCESS STATUS</span><strong class="monitor-label health-{{ snapshot.monitor.status }}">{{ snapshot.monitor.status | replace('_',' ') | title }}</strong></div>
+  </div>
+  <div class="monitor-health" aria-label="Monitor heartbeat details">
+    <div class="monitor-health-heading"><strong>Monitor heartbeat</strong>
+      <span class="ops-pill health-pill-{{ snapshot.monitor.status }}">{{ snapshot.monitor.status | replace('_',' ') | upper }}</span>
+    </div>
+    <p>{{ snapshot.monitor.detail }}</p>
+    <div class="monitor-facts">
+      <div><span class="ops-label">LAST SUCCESSFUL POLL (UTC)</span><strong>{{ snapshot.monitor.last_success_utc or 'None recorded' }}</strong></div>
+      <div><span class="ops-label">HEARTBEAT AGE</span><strong>{% if snapshot.monitor.age_seconds is not none %}{{ snapshot.monitor.age_seconds }} seconds{% else %}Unavailable{% endif %}</strong></div>
+      <div><span class="ops-label">POLLING INTERVAL</span><strong>{{ snapshot.monitor.interval_seconds if snapshot.monitor.interval_seconds is not none else 'Not configured' }}{% if snapshot.monitor.interval_seconds is not none %} seconds{% endif %}</strong></div>
+      <div><span class="ops-label">SUCCESSFUL POLLS / SESSION</span><strong>{{ snapshot.monitor.polls }}</strong></div>
+      <div><span class="ops-label">EVENTS READ / SESSION</span><strong>{{ snapshot.monitor.events_read }}</strong></div>
+      <div><span class="ops-label">ALERTS SAVED / SESSION</span><strong>{{ snapshot.monitor.alerts_saved }}</strong></div>
+    </div>
+    {% if snapshot.monitor.last_error %}<p class="monitor-error">Most recent monitor error: {{ snapshot.monitor.last_error }}</p>{% endif %}
   </div>
   <div class="ops-explanation">
     {% if snapshot.freshness == 'recent' %}
@@ -36,7 +51,7 @@
     {% else %}
       No stored telemetry is available. Run the monitor to begin collecting data.
     {% endif %}
-    <strong>Database activity is not a monitor-process heartbeat.</strong>
+    <strong>Database activity is not a monitor-process heartbeat. Health requires successful polls and matching process identity; it cannot guarantee complete event collection.</strong>
   </div>
 </section>
 <div class="stats-grid">
@@ -64,6 +79,6 @@
     {% else %}<div class="empty-note">No detection alerts recorded.</div>{% endfor %}
   </div>
 </section>
-<div class="ops-disclaimer">To collect fresh events, run <code>python -m agent.monitor --interval 5 --limit 100</code> in a separate terminal with the permissions required to read Sysmon. Refresh this page to see new records. This dashboard cannot start or stop the monitor.</div>
+<div class="ops-disclaimer">To collect fresh events, run <code>python -m agent.monitor --interval 5 --limit 100</code> in a separate terminal with the permissions required to read Sysmon. Refresh this page to see new records. This dashboard cannot start or stop the monitor. A clean Ctrl+C shutdown is recorded as Stopped; a crash or hard shutdown will eventually appear Stale unless a new session starts.</div>
 {% endif %}
 {% endblock %}

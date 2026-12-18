@@ -9,6 +9,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sqlite3
 
+from dashboard.monitor_health import read_monitor_health
+
 UTC = timezone.utc
 
 
@@ -132,6 +134,7 @@ def read_operations(
                    GROUP BY rule_id ORDER BY total DESC, rule_id LIMIT 10"""
             )
         ]
+        monitor = read_monitor_health(db_path, now=moment)
         return {
             "captured_at": moment.strftime("%Y-%m-%d %H:%M:%S"),
             "last_event_utc": last_event.isoformat(sep=" ", timespec="seconds") if last_event else last_event_raw,
@@ -141,7 +144,8 @@ def read_operations(
             ),
             "event_age_seconds": age,
             "freshness": freshness,
-            "monitor_status": "unverified",
+            "monitor_status": monitor["status"],
+            "monitor": monitor,
             "events_24h": count_since("events", start_24h),
             "alerts_24h": count_since("alerts", start_24h),
             "events_7d": count_since("events", start_7d),

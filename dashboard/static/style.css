@@ -49,3 +49,22 @@
 .ops-disclaimer{margin:0 0 18px;color:#849aaa;font-size:12px;line-height:1.7}.ops-disclaimer code{font-family:ui-monospace,Consolas,monospace;color:#c1dccf;overflow-wrap:anywhere}
 @media(max-width:950px){.ops-status-grid{grid-template-columns:1fr}.ops-day{grid-template-columns:95px minmax(70px,1fr) 85px 75px;gap:8px}}
 @media(max-width:680px){.ops-status-grid{padding:0 16px 18px}.ops-explanation{padding:13px 16px 18px}.ops-days{padding:0 16px 15px}.ops-day{grid-template-columns:95px 1fr;gap:6px}.ops-day-count,.ops-alert-count{text-align:left}.ops-rules{padding:0 16px 20px}}
+
+
+/* Phase 8E: session-based monitor health */
+.monitor-health{border-top:1px solid #2a3844;padding:19px 25px 24px;background:#111c26}
+.monitor-health-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.monitor-health-heading>strong{font-size:14px;color:#d2e4eb}
+.monitor-health>p{font-size:12px;color:#a4b7c5;margin:10px 0 17px;line-height:1.65}
+.monitor-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.monitor-facts>div{border:1px solid #2a3946;background:#14202a;padding:12px 14px;border-radius:8px;min-width:0}
+.monitor-facts strong{display:block;color:#dae6ef;overflow-wrap:anywhere;font-size:12px;font-weight:650}
+.health-healthy,.health-pill-healthy{color:#a9f0d7}
+.health-stopped,.health-pill-stopped{color:#b3c6d3}
+.health-error,.health-pill-error,.health-stale,.health-pill-stale,.health-clock_skew,.health-pill-clock_skew{color:#ffb0a5}
+.health-starting,.health-pill-starting,.health-unverified,.health-pill-unverified,.health-unknown,.health-pill-unknown{color:#e9d0a1}
+.health-pill-healthy{background:#1d4237;border-color:#357864}
+.health-pill-error,.health-pill-stale,.health-pill-clock_skew{background:#472d2b;border-color:#7e514d}
+.monitor-error{color:#ffc3b8!important;overflow-wrap:anywhere}
+@media(max-width:1000px){.monitor-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.monitor-health{padding:17px 16px}.monitor-facts{grid-template-columns:1fr}}

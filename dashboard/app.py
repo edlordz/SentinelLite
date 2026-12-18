@@ -176,7 +176,7 @@ def _read_alert(db_path: Path, alert_id: int) -> dict | None:
 def create_app(db_path: Path | str | None = None) -> FastAPI:
     """Build an app with an injectable DB path for isolated tests."""
     selected_db = Path(db_path) if db_path is not None else DEFAULT_DB
-    app = FastAPI(title="SentinelLite | Investigation dashboard", version="8D")
+    app = FastAPI(title="SentinelLite | Investigation dashboard", version="8E")
     app.state.csrf_secret = secrets.token_bytes(32)
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
     templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
