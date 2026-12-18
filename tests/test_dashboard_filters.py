@@ -158,7 +158,7 @@ class TestDashboardFilters(unittest.TestCase):
         self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertEqual(response.headers["x-content-type-options"], "nosniff")
         self.assertEqual(response.headers["x-frame-options"], "DENY")
-        self.assertEqual(self.client.get("/health").json()["mode"], "read_only")
+        self.assertEqual(self.client.get("/health").json()["mode"], "review_only")
 
     def test_missing_database_is_not_created(self):
         missing = Path(self.temp.name) / "missing.db"

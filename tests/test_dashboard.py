@@ -92,7 +92,7 @@ class TestReadOnlyDashboard(unittest.TestCase):
         self.assertIn("Temp execution", response.text)
         self.assertIn("harmless-demo.txt", response.text)
         self.assertEqual(before, after, "Dashboard must not mutate database")
-        self.assertEqual(self.client.get("/health").json()["mode"], "read_only")
+        self.assertEqual(self.client.get("/health").json()["mode"], "review_only")
 
     def test_filtering_by_review_status(self):
         investigating = self.client.get("/?status=investigating")

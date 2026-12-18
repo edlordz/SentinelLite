@@ -1,25 +1,33 @@
-"""SentinelLite Phase 8B: local, read-only security dashboard.
+"""SentinelLite Phase 8C: local alert investigation and review dashboard.
 
-Read-only views with filterable, searchable, paginated alert records.
-No response modules, no writes to SQLite, no endpoint operations.
-Start Uvicorn with --host 127.0.0.1; do not expose to the network.
+Historical evidence reads remain read-only. The sole write is an approved
+analyst review through agent.triage. No endpoint response is exposed.
+Run Uvicorn on 127.0.0.1 only; there is no user authentication.
 """
 
 from contextlib import closing
 from pathlib import Path
+import hashlib
+import hmac
 import re
+import secrets
 import sqlite3
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+
+from agent.triage import TriageError, review_alert
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_DB = BASE_DIR.parent / "data" / "sentinellite.db"
 STATUSES = ("new", "investigating", "benign", "escalated")
 SEVERITIES = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
 PAGE_SIZE = 20
+CSRF_COOKIE = "sl_review_session"
+MAX_FORM_BYTES = 8192
 
 
 def _connect(db_path: Path) -> sqlite3.Connection:
@@ -167,7 +175,8 @@ def _read_alert(db_path: Path, alert_id: int) -> dict | None:
 def create_app(db_path: Path | str | None = None) -> FastAPI:
     """Build an app with an injectable DB path for isolated tests."""
     selected_db = Path(db_path) if db_path is not None else DEFAULT_DB
-    app = FastAPI(title="SentinelLite | Read-only dashboard", version="8B")
+    app = FastAPI(title="SentinelLite | Investigation dashboard", version="8C")
+    app.state.csrf_secret = secrets.token_bytes(32)
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
     templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
@@ -178,6 +187,11 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'none'; style-src 'self'; "
+            "img-src 'self' data:; base-uri 'none'; form-action 'self'; "
+            "frame-ancestors 'none'"
+        )
         return response
 
     @app.get("/", response_class=HTMLResponse)
@@ -226,8 +240,15 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
                 status_code=503,
             )
 
-    @app.get("/alerts/{alert_id}", response_class=HTMLResponse)
-    def show_alert(request: Request, alert_id: int):
+    def _csrf_for(session: str, alert_id: int) -> str:
+        message = f"SentinelLite-review:{session}:{alert_id}".encode("utf-8")
+        return hmac.new(app.state.csrf_secret, message, hashlib.sha256).hexdigest()
+
+    def _alert_page(
+        request: Request, alert_id: int, *, error: str | None = None,
+        status_code: int = 200, form_status: str | None = None,
+        form_note: str = "",
+    ):
         if alert_id <= 0:
             raise HTTPException(status_code=404, detail="Alert not found")
         try:
@@ -236,7 +257,104 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
             raise HTTPException(status_code=503, detail="Alert database unavailable")
         if result is None:
             raise HTTPException(status_code=404, detail="Alert not found")
-        return templates.TemplateResponse(request, "alert.html", result)
+
+        session = request.cookies.get(CSRF_COOKIE)
+        if session is None or re.fullmatch(r"[A-Za-z0-9_-]{32,128}", session) is None:
+            session = secrets.token_urlsafe(32)
+            new_session = True
+        else:
+            new_session = False
+        response = templates.TemplateResponse(
+            request, "alert.html", {
+                **result, "statuses": STATUSES,
+                "csrf_token": _csrf_for(session, alert_id),
+                "form_error": error,
+                "form_status": form_status or result["alert"]["review_status"],
+                "form_note": form_note,
+                "saved": request.query_params.get("saved") == "1",
+            }, status_code=status_code,
+        )
+        if new_session:
+            response.set_cookie(
+                CSRF_COOKIE, session, httponly=True, samesite="strict",
+                secure=False, path="/alerts",  # localhost HTTP, never public
+            )
+        return response
+
+    @app.get("/alerts/{alert_id}", response_class=HTMLResponse)
+    def show_alert(request: Request, alert_id: int):
+        return _alert_page(request, alert_id)
+
+    @app.post("/alerts/{alert_id}/review", response_class=HTMLResponse)
+    async def submit_review(request: Request, alert_id: int):
+        if alert_id <= 0:
+            raise HTTPException(status_code=404, detail="Alert not found")
+        # Reject cross-origin browser submissions in addition to the CSRF token.
+        origin = request.headers.get("origin")
+        if origin:
+            source = urlsplit(origin)
+            if (source.scheme, source.netloc) != (
+                request.url.scheme, request.url.netloc,
+            ) or source.username or source.password:
+                raise HTTPException(status_code=403, detail="Cross-origin review blocked")
+        if request.headers.get("sec-fetch-site", "").lower() == "cross-site":
+            raise HTTPException(status_code=403, detail="Cross-site review blocked")
+        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != (
+            "application/x-www-form-urlencoded"
+        ):
+            raise HTTPException(status_code=415, detail="Unsupported form encoding")
+        if request.headers.get("content-length", "").isdigit() and int(
+            request.headers["content-length"]
+        ) > MAX_FORM_BYTES:
+            raise HTTPException(status_code=413, detail="Review form too large")
+        body = await request.body()
+        if len(body) > MAX_FORM_BYTES:
+            raise HTTPException(status_code=413, detail="Review form too large")
+        try:
+            parsed = parse_qs(
+                body.decode("ascii"), keep_blank_values=True,
+                encoding="utf-8", errors="strict", max_num_fields=8,
+            )
+        except (UnicodeError, ValueError):
+            raise HTTPException(status_code=400, detail="Invalid form data")
+        if any(len(values) != 1 for values in parsed.values()):
+            raise HTTPException(status_code=400, detail="Duplicate form field")
+        data = {key: values[0] for key, values in parsed.items()}
+        if set(data) != {"csrf_token", "status", "note", "confirmation"}:
+            raise HTTPException(status_code=400, detail="Unexpected form fields")
+        session = request.cookies.get(CSRF_COOKIE, "")
+        received_token = data["csrf_token"]
+        if (
+            re.fullmatch(r"[A-Za-z0-9_-]{32,128}", session) is None
+            or len(received_token) != 64
+            or not hmac.compare_digest(received_token, _csrf_for(session, alert_id))
+        ):
+            raise HTTPException(status_code=403, detail="Invalid review token; reload and retry")
+        status, note = data["status"], data["note"]
+        if status not in STATUSES or not note.strip() or len(note) > 500:
+            return _alert_page(
+                request, alert_id,
+                error="Select a valid status and enter a note (1–500 characters).",
+                status_code=400,
+                form_status=status if status in STATUSES else "new",
+                form_note=note[:500],
+            )
+        if data["confirmation"] != f"REVIEW {alert_id}":
+            return _alert_page(
+                request, alert_id,
+                error=f"Type REVIEW {alert_id} exactly to authorize this review.",
+                status_code=400, form_status=status, form_note=note,
+            )
+        try:
+            review_alert(
+                alert_id, status, note, approved=True, db_path=selected_db,
+            )
+        except TriageError as exc:
+            # Error responses do not expose local file paths or SQL internals.
+            raise HTTPException(status_code=404, detail="Alert unavailable") from exc
+        except (sqlite3.Error, OSError):
+            raise HTTPException(status_code=503, detail="Review database unavailable")
+        return RedirectResponse(url=f"/alerts/{alert_id}?saved=1", status_code=303)
 
     @app.get("/health")
     def health():
@@ -247,7 +365,7 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         except (sqlite3.Error, OSError):
             ready = False
         return JSONResponse(
-            {"status": "ok" if ready else "database_unavailable", "mode": "read_only"},
+            {"status": "ok" if ready else "database_unavailable", "mode": "review_only", "endpoint_actions": "disabled"},
             status_code=200 if ready else 503,
         )
 
